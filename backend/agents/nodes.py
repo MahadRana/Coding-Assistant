@@ -1,10 +1,12 @@
 import json
 import logging
+import os
 from datetime import datetime
 
 from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
 from agents.state import PlannerState, ExecutorState
@@ -17,17 +19,41 @@ logger = logging.getLogger(__name__)
 llm = ChatAnthropic(model="claude-sonnet-4-6")
 
 
+def _agentroute_headers(config: RunnableConfig | None, node: str) -> dict[str, str]:
+    """Headers for AgentRoute, sent only when ANTHROPIC_BASE_URL points the
+    client somewhere other than the Anthropic API (e.g. an AgentRoute proxy).
+
+    x-agentroute-session groups one task's calls (planner, coder, debugger)
+    into one session; x-agentroute-node names the node making the call. Both
+    are plain labels: the LangGraph thread id and a fixed node name, never
+    prompt text.
+    """
+    if not os.getenv("ANTHROPIC_BASE_URL"):
+        return {}
+    headers = {"x-agentroute-node": node}
+    thread_id = ((config or {}).get("configurable") or {}).get("thread_id")
+    if thread_id:
+        headers["x-agentroute-session"] = str(thread_id)
+    return headers
+
+
+def _with_headers(runnable, config: RunnableConfig | None, node: str):
+    headers = _agentroute_headers(config, node)
+    return runnable.bind(extra_headers=headers) if headers else runnable
+
+
 def _make_plan_agent(tools):
     search_web = next(t for t in tools if t.name == "search_web")
     llm_with_search = llm.bind_tools([search_web])
 
-    async def plan_agent(state: PlannerState):
+    async def plan_agent(state: PlannerState, config: RunnableConfig):
         run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
         # Reuse workspace across tool round-trips so the path doesn't change mid-plan
         workspace = state.get("workspace") or f"./workspace/run_{run_id}"
         logger.info("Planning task | workspace=%s | task=%r", workspace, state.get("task", ""))
         prompt = PLAN_PROMPT.format(task=state.get("task", ""), workspace=workspace)
-        response = await llm_with_search.ainvoke([HumanMessage(content=prompt)] + state["messages"])
+        planner = _with_headers(llm_with_search, config, "planner")
+        response = await planner.ainvoke([HumanMessage(content=prompt)] + state["messages"])
 
         # Model is making a tool call — let the graph route to tools1 and come back
         if response.tool_calls:
@@ -103,7 +129,7 @@ def _make_plan_review_node(tools):
 
 
 def _make_code_agent(tools):
-    async def code_agent(state: ExecutorState):
+    async def code_agent(state: ExecutorState, config: RunnableConfig):
         error = state.get("error", "")
         file_path = state.get("file_path", "")
         workspace = state.get("workspace", "")
@@ -140,7 +166,7 @@ def _make_code_agent(tools):
             else:
                 break
 
-        llm_with_tools = llm.bind_tools(code_tools)
+        llm_with_tools = _with_headers(llm.bind_tools(code_tools), config, "debugger" if error else "coder")
         response = await llm_with_tools.ainvoke([HumanMessage(content=prompt)] + tool_context)
         return {"messages": response}
 

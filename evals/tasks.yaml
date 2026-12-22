@@ -1,0 +1,117 @@
+# System eval task set for Coding-Assistant. DRAFT: Mahad to edit.
+#
+# Each task runs on both arms (direct, and through AgentRoute) via
+# `agentroute eval system`. A run counts as a success only when the agent
+# finishes with no error and its stdout passes the check:
+#   stdout_equals   - whole output, trimmed (trailing spaces ignored)
+#   stdout_contains - every listed piece appears
+#   stdout_regex    - the pattern matches somewhere (multiline)
+#   runs_clean      - finishes with no error
+#
+# Every task is self-contained: no network, no API keys, a single
+# deterministic answer, so success doesn't depend on a judge. Tags group the
+# report; "deps" tasks make the agent install a package; "debug-prone" ones
+# tend to need a fix-and-retry pass.
+
+tasks:
+  - id: primes
+    tags: [easy]
+    prompt: >-
+      Write a Python script that prints the first 15 prime numbers on one line,
+      separated by single spaces, and nothing else.
+    check: {type: stdout_equals, value: "2 3 5 7 11 13 17 19 23 29 31 37 41 43 47"}
+
+  - id: fizzbuzz
+    tags: [easy]
+    prompt: >-
+      Write a Python script that prints FizzBuzz for the numbers 1 to 15, one per
+      line: Fizz for multiples of 3, Buzz for multiples of 5, FizzBuzz for
+      multiples of both, otherwise the number. Print nothing else.
+    check:
+      type: stdout_equals
+      value: "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz"
+
+  - id: fibonacci
+    tags: [easy]
+    prompt: >-
+      Write a Python script that prints the 30th Fibonacci number, where F(1) = 1
+      and F(2) = 1. Print only the number.
+    check: {type: stdout_equals, value: "832040"}
+
+  - id: roman_numerals
+    tags: [medium]
+    prompt: >-
+      Write a Python script with a function that converts integers to Roman
+      numerals, then prints the numerals for 1994, 2024 and 3999, one per line,
+      and nothing else.
+    check: {type: stdout_equals, value: "MCMXCIV\nMMXXIV\nMMMCMXCIX"}
+
+  - id: word_count
+    tags: [medium]
+    prompt: >-
+      Write a Python script that counts the words in the sentence
+      "the quick brown fox jumps over the lazy dog the end" and prints each
+      distinct word as "word: count", one per line, most frequent first and ties
+      in alphabetical order. Print nothing else.
+    check:
+      type: stdout_equals
+      value: "the: 3\nbrown: 1\ndog: 1\nend: 1\nfox: 1\njumps: 1\nlazy: 1\nover: 1\nquick: 1"
+
+  - id: csv_total
+    tags: [medium]
+    prompt: >-
+      Write a Python script that embeds this CSV as a string: a header line
+      "name,qty,price" and the rows "apple,3,0.5", "pear,2,1.25" and "fig,10,0.1".
+      Parse it with the csv module and print the total value (the sum of
+      qty * price) as "total: X" with two decimals. Print nothing else.
+    check: {type: stdout_equals, value: "total: 5.00"}
+
+  - id: matrix_multiply
+    tags: [medium]
+    prompt: >-
+      Write a Python script that multiplies the matrices [[1, 2], [3, 4]] and
+      [[5, 6], [7, 8]] without numpy and prints the result as two lines of
+      space-separated integers. Print nothing else.
+    check: {type: stdout_equals, value: "19 22\n43 50"}
+
+  - id: date_difference
+    tags: [easy]
+    prompt: >-
+      Write a Python script that prints the number of days from 2024-01-15 to
+      2024-12-25. Print only the integer.
+    check: {type: stdout_equals, value: "345"}
+
+  - id: json_filter
+    tags: [medium]
+    prompt: >-
+      Write a Python script that embeds this JSON as a string:
+      [{"name": "Ann", "age": 31}, {"name": "Bo", "age": 25}, {"name": "Cy", "age": 40}].
+      Print the names of people older than 30, sorted alphabetically and joined
+      by commas with no spaces. Print nothing else.
+    check: {type: stdout_equals, value: "Ann,Cy"}
+
+  - id: binary_search
+    tags: [medium]
+    prompt: >-
+      Write a Python module with a function binary_search(items, target) that
+      returns the index of target in a sorted list or -1, and an entry point that
+      prints the results for target 7 and then target 4 in [1, 3, 5, 7, 9, 11] on
+      one line separated by a space. Print nothing else.
+    check: {type: stdout_equals, value: "3 -1"}
+
+  - id: expression_evaluator
+    tags: [hard, debug-prone]
+    prompt: >-
+      Write a Python project with a tokenizer module and a recursive-descent
+      parser module (no eval, no ast) that evaluates arithmetic with + - * / and
+      parentheses, then prints the value of "2*(3+4)-10/5" as a float. Print only
+      the number.
+    check: {type: stdout_equals, value: "12.0"}
+
+  - id: tabulate_table
+    tags: [deps]
+    prompt: >-
+      Write a Python script that uses the tabulate package to print a table with
+      the headers "x" and "x squared" for x = 1, 2 and 3, in tabulate's "github"
+      format. Print nothing else.
+    check: {type: stdout_regex, value: '(?s)x squared.*\|\s*3\s*\|\s*9\s*\|'}
